@@ -1,5 +1,8 @@
 'use strict';
 
+// 版本号：改版本只改这一行（第三位 = 功能更新，第四位 = 小修复）
+const APP_VERSION = 'ZZ.27.1.2';
+
 // ---------- 状态与小工具 ----------
 
 // localStorage 在少数环境（隐私模式等）会抛错，包一层
@@ -146,6 +149,7 @@ function render() {
   const voters = new Set(state.records.flatMap((r) => r.voters));
   $('#summary').textContent = n ? `${n} 家店 · ${voters.size} 人参与投票` : '还没有店铺';
   $('#me-name').textContent = state.me || '设置名字';
+  $('#version').textContent = $('#version-sub').textContent = `Ver. ${APP_VERSION}`;
   $('#toolbar').hidden = state.view === 'plan';
   if (state.view === 'cards') renderCards();
   if (state.view === 'map') renderMap();
