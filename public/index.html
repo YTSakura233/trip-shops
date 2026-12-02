@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>🗾 旅行店铺提议</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗾</text></svg>" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- 口令 -->
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <div class="login-emoji">🗾</div>
+      <h1>旅行店铺提议</h1>
+      <p>输入你们约定的口令</p>
+      <input id="login-password" type="password" autocomplete="current-password" placeholder="口令" required />
+      <button class="btn primary" type="submit">进入</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <header class="top">
+      <div class="brand">
+        <span class="brand-mark">🗾</span>
+        <div>
+          <h1>旅行店铺提议</h1>
+          <p id="summary" class="muted">加载中…</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="me-btn" class="chip-btn" title="改名字">🙋 <span id="me-name">设置名字</span></button>
+        <button id="refresh-btn" class="icon-btn" title="刷新">↻</button>
+        <button id="add-btn" class="btn primary">＋ 加一家店</button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="cards" role="tab">🃏 卡片</button>
+      <button class="tab" data-view="map" role="tab">🗺️ 地图</button>
+      <button class="tab" data-view="plan" role="tab">📅 行程</button>
+    </nav>
+
+    <div class="toolbar" id="toolbar">
+      <input id="search" type="search" placeholder="搜店名、理由、区域…" />
+      <div id="type-chips" class="chips"></div>
+      <select id="area-filter"><option value="">全部区域</option></select>
+      <select id="sort">
+        <option value="votes">按想去人数</option>
+        <option value="rating">按推荐指数</option>
+        <option value="new">最新加入</option>
+      </select>
+    </div>
+
+    <main>
+      <section id="view-cards" class="view">
+        <div id="cards" class="grid"></div>
+        <div id="cards-empty" class="empty" hidden>
+          <div class="empty-emoji">🍙</div>
+          <p>还没有店铺，点右上角「＋ 加一家店」开始吧</p>
+        </div>
+      </section>
+      <section id="view-map" class="view" hidden>
+        <div id="map"></div>
+        <div id="map-hint" class="map-hint" hidden>还没有店铺填了「位置」。加店时搜一下地点，或者在飞书里填「位置」字段，就会出现在地图上。</div>
+      </section>
+      <section id="view-plan" class="view" hidden>
+        <p class="muted plan-tip">把卡片拖到某一天就能排进行程（手机上点开卡片改）。</p>
+        <div id="plan" class="plan"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 详情 -->
+  <dialog id="detail" class="modal">
+    <button class="modal-close" data-close>✕</button>
+    <div id="detail-body"></div>
+  </dialog>
+
+  <!-- 加店 -->
+  <dialog id="add" class="modal">
+    <button class="modal-close" data-close>✕</button>
+    <form id="add-form" class="form">
+      <h2>加一家店</h2>
+      <label class="full">店名 *<input name="name" required maxlength="80" placeholder="比如：一兰拉面 道顿堀店" /></label>
+      <label>类型<select name="type"></select></label>
+      <label>区域<input name="area" list="area-list" maxlength="40" placeholder="比如：难波" /></label>
+      <datalist id="area-list"></datalist>
+      <label>来源平台<select name="source"></select></label>
+      <label>人均预算<input name="budget" maxlength="40" placeholder="比如：1500 日元" /></label>
+      <label class="full">原帖 / 视频链接<input name="link" type="url" placeholder="https://…" /></label>
+      <label class="full">推荐理由<textarea name="reason" rows="3" maxlength="1000" placeholder="为什么想去？"></textarea></label>
+      <label>营业时间 / 休息日<input name="hours" maxlength="120" placeholder="11:00-21:00 / 周三休" /></label>
+      <label>要预约吗<select name="reserve"></select></label>
+      <div class="full">
+        <span class="label-text">推荐指数</span>
+        <div id="fire-picker" class="fire-picker"></div>
+      </div>
+      <div class="full">
+        <span class="label-text">位置（会显示在地图上）</span>
+        <div class="geo-row">
+          <input id="geo-q" placeholder="搜店名或地址" />
+          <button type="button" id="geo-btn" class="btn">搜索</button>
+        </div>
+        <div id="geo-results" class="geo-results"></div>
+        <div id="geo-picked" class="geo-picked" hidden></div>
+      </div>
+      <div class="full">
+        <span class="label-text">封面图（截图也行）</span>
+        <label class="upload">
+          <input id="cover-input" type="file" accept="image/*" />
+          <span id="cover-preview" class="cover-preview">📷 选一张图</span>
+        </label>
+      </div>
+      <p id="add-error" class="error full"></p>
+      <div class="form-actions full">
+        <button type="button" class="btn" data-close>取消</button>
+        <button type="submit" class="btn primary" id="add-submit">提交</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 名字 -->
+  <dialog id="me" class="modal small">
+    <form id="me-form" class="form">
+      <h2>你是谁？</h2>
+      <p class="muted full">用来记录谁想去哪家店，朋友之间看得懂就行。</p>
+      <label class="full"><input id="me-input" maxlength="20" required placeholder="你的名字或昵称" /></label>
+      <div class="form-actions full">
+        <button type="submit" class="btn primary">好</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

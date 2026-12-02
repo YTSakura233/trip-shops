@@ -1,0 +1,4 @@
+# 本地调试用：复制成 .dev.vars 再填写（.dev.vars 不要提交到 Git）
+FEISHU_APP_SECRET=在这里填飞书应用的 App Secret
+SITE_PASSWORD=你们约定的口令
+SESSION_SECRET=随便一长串乱码，至少 32 个字符

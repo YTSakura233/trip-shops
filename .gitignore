@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+
+# 本地私有配置：真实的表格 ID、域名和密钥，绝不提交
+wrangler.jsonc
+wrangler.toml
+.dev.vars
+.env
+.env.*
