@@ -85,7 +85,7 @@
   <dialog id="add" class="modal">
     <button class="modal-close" data-close>✕</button>
     <form id="add-form" class="form">
-      <h2>加一家店</h2>
+      <h2 id="form-title">加一家店</h2>
       <label class="full">店名 *<input name="name" required maxlength="80" placeholder="比如：一兰拉面 道顿堀店" /></label>
       <label>类型<select name="type"></select></label>
       <label>区域<input name="area" list="area-list" maxlength="40" placeholder="比如：难波" /></label>
@@ -107,7 +107,7 @@
           <button type="button" id="geo-btn" class="btn">搜索</button>
         </div>
         <div id="geo-results" class="geo-results"></div>
-        <div id="geo-picked" class="geo-picked" hidden></div>
+        <div id="geo-picked" class="geo-picked" hidden><span id="geo-picked-text"></span><button type="button" id="geo-clear" class="link-btn">清除位置</button></div>
       </div>
       <div class="full">
         <span class="label-text">封面图（截图也行）</span>
@@ -115,7 +115,9 @@
           <input id="cover-input" type="file" accept="image/*" />
           <span id="cover-preview" class="cover-preview">📷 选一张图</span>
         </label>
+        <button type="button" id="cover-remove" class="link-btn" hidden>移除封面</button>
       </div>
+      <label class="full">备注<textarea name="note" rows="2" maxlength="1000" placeholder="比如：要提前一天预约、只收现金"></textarea></label>
       <p id="add-error" class="error full"></p>
       <div class="form-actions full">
         <button type="button" class="btn" data-close>取消</button>

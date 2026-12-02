@@ -1,7 +1,7 @@
 'use strict';
 
 // 版本号：改版本只改这一行（第三位 = 功能更新，第四位 = 小修复）
-const APP_VERSION = 'ZZ.27.1.2';
+const APP_VERSION = 'ZZ.27.2.0';
 
 // ---------- 状态与小工具 ----------
 
@@ -302,6 +302,7 @@ function openDetail(id) {
         ${r.link ? `<a class="btn" href="${esc(r.link.url)}" target="_blank" rel="noopener noreferrer">打开原帖 ↗</a>` : ''}
         <a class="btn" href="${esc(mapsUrl)}" target="_blank" rel="noopener noreferrer">Google 地图 ↗</a>
         ${r.location ? `<button class="btn" data-locate="${r.id}">在地图上看</button>` : ''}
+        <button class="btn" data-edit="${r.id}">✏️ 编辑</button>
       </div>
     </div>`;
   if (!$('#detail').open) $('#detail').showModal();
@@ -384,24 +385,60 @@ function renderFirePicker() {
     .join('');
 }
 
-async function openAdd() {
-  if (!state.me) await askName();
+// 选项里没有当前值时补上（比如飞书里手动填过的选项）
+function setSelect(sel, value) {
+  if (value && ![...sel.options].some((o) => o.value === value)) sel.add(new Option(value, value));
+  sel.value = value || '';
+}
+
+function showPicked(place) {
+  $('#geo-picked').hidden = !place;
+  $('#geo-picked-text').textContent = place ? `📍 ${[place.name, place.address].filter(Boolean).join(' — ')}` : '';
+}
+
+function showCover(url) {
+  $('#cover-preview').style.backgroundImage = url ? `url("${url}")` : '';
+  $('#cover-preview').textContent = url ? '' : '📷 选一张图';
+  $('#cover-remove').hidden = !url;
+}
+
+// 新建（r 为空）或编辑已有的店
+async function openForm(r = null) {
+  if (!r && !state.me) await askName();
   const f = $('#add-form');
   f.reset();
+  state.editing = r;
   fillSelect(f.type, 'type', ['吃', '喝', '逛', '玩', '景点', '住'], '选择类型');
   fillSelect(f.source, 'source', ['小红书', '抖音', 'B站', 'YouTube', 'X', 'Instagram', '其他'], '选择来源');
   fillSelect(f.reserve, 'reserve', ['是', '否', '不确定'], '不确定');
-  state.newRating = 0;
-  state.picked = null;
+  state.newRating = r?.rating || 0;
+  state.picked = r?.location || null;
+  state.locationCleared = false;
   state.coverFile = null;
+  state.removeCover = false;
+  if (r) {
+    f.name.value = r.name;
+    setSelect(f.type, r.type);
+    f.area.value = r.area;
+    setSelect(f.source, r.source);
+    f.budget.value = r.budget;
+    f.link.value = r.link?.url || '';
+    f.reason.value = r.reason;
+    f.hours.value = r.hours;
+    setSelect(f.reserve, r.reserve);
+    f.note.value = r.note;
+  }
+  $('#form-title').textContent = r ? `编辑「${r.name}」` : '加一家店';
+  $('#add-submit').textContent = r ? '保存修改' : '提交';
   renderFirePicker();
   $('#geo-results').innerHTML = '';
-  $('#geo-picked').hidden = true;
-  $('#cover-preview').style.backgroundImage = '';
-  $('#cover-preview').textContent = '📷 选一张图';
+  showPicked(state.picked);
+  showCover(r?.cover[0] ? imgUrl(r.cover[0].token) : '');
   $('#add-error').textContent = '';
   $('#add').showModal();
 }
+
+const openAdd = () => openForm();
 
 async function searchPlace() {
   const q = $('#geo-q').value.trim() || $('#add-form').name.value.trim();
@@ -422,6 +459,8 @@ $('#add-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   const btn = $('#add-submit');
+  const editing = state.editing;
+  const label = editing ? '保存修改' : '提交';
   btn.disabled = true;
   $('#add-error').textContent = '';
   try {
@@ -432,7 +471,7 @@ $('#add-form').addEventListener('submit', async (e) => {
       fd.append('file', state.coverFile);
       coverToken = (await api('/api/upload', { method: 'POST', body: fd })).token;
     }
-    btn.textContent = '提交中…';
+    btn.textContent = editing ? '保存中…' : '提交中…';
     const body = {
       name: f.name.value,
       type: f.type.value,
@@ -443,20 +482,32 @@ $('#add-form').addEventListener('submit', async (e) => {
       reason: f.reason.value,
       hours: f.hours.value,
       reserve: f.reserve.value,
+      note: f.note.value,
       rating: state.newRating,
-      proposer: state.me,
-      location: state.picked ? { lat: state.picked.lat, lng: state.picked.lng } : null,
-      coverToken,
+      coverToken: coverToken || undefined,
     };
-    await api('/api/records', { method: 'POST', body: JSON.stringify(body) });
-    $('#add').close();
-    toast(`已加入「${body.name}」🎉`);
-    await load(true);
+    if (state.picked) body.location = { lat: state.picked.lat, lng: state.picked.lng };
+    else if (editing && state.locationCleared) body.location = null;
+
+    if (editing) {
+      if (!coverToken && state.removeCover) body.removeCover = true;
+      await api(`/api/records/${editing.id}`, { method: 'PUT', body: JSON.stringify(body) });
+      $('#add').close();
+      toast('已保存 ✅');
+      await load(true);
+      if ($('#detail').open) openDetail(editing.id);
+    } else {
+      body.proposer = state.me;
+      await api('/api/records', { method: 'POST', body: JSON.stringify(body) });
+      $('#add').close();
+      toast(`已加入「${body.name}」🎉`);
+      await load(true);
+    }
   } catch (err) {
     $('#add-error').textContent = err.message;
   } finally {
     btn.disabled = false;
-    btn.textContent = '提交';
+    btn.textContent = label;
   }
 });
 
@@ -468,6 +519,11 @@ document.addEventListener('click', (e) => {
   if (voteEl) {
     e.stopPropagation();
     vote(voteEl.dataset.vote);
+    return;
+  }
+  const editBtn = t.closest('[data-edit]');
+  if (editBtn) {
+    openForm(state.records.find((x) => x.id === editBtn.dataset.edit));
     return;
   }
   const locate = t.closest('[data-locate]');
@@ -504,9 +560,9 @@ document.addEventListener('click', (e) => {
   const geo = t.closest('[data-geo]');
   if (geo) {
     state.picked = state.geoResults[Number(geo.dataset.geo)];
+    state.locationCleared = false;
     $('#geo-results').innerHTML = '';
-    $('#geo-picked').hidden = false;
-    $('#geo-picked').textContent = `📍 ${state.picked.name} — ${state.picked.address}`;
+    showPicked(state.picked);
   }
 });
 
@@ -544,9 +600,19 @@ $('#cover-input').addEventListener('change', (e) => {
   if (!file) return;
   if (file.size > 10 * 1024 * 1024) { toast('图片太大了，请小于 10MB'); return; }
   state.coverFile = file;
-  const url = URL.createObjectURL(file);
-  $('#cover-preview').style.backgroundImage = `url("${url}")`;
-  $('#cover-preview').textContent = '';
+  state.removeCover = false;
+  showCover(URL.createObjectURL(file));
+});
+$('#cover-remove').addEventListener('click', () => {
+  state.coverFile = null;
+  state.removeCover = true;
+  $('#cover-input').value = '';
+  showCover('');
+});
+$('#geo-clear').addEventListener('click', () => {
+  state.picked = null;
+  state.locationCleared = true;
+  showPicked(null);
 });
 
 // 行程看板拖拽

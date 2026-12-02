@@ -115,6 +115,26 @@ assert.equal(r.status, 400);
 r = await call('/api/data');
 assert.equal(r.data.records.length, 4);
 
+// 编辑：改字段、清空字段、换位置、删封面；没带的字段不动
+r = await call('/api/records/recD4e5f6', {
+  method: 'PUT',
+  body: { name: '岚山竹林小径', reason: '', rating: 0, area: '岚山', location: { lat: 35.017, lng: 135.6713 }, removeCover: true },
+});
+assert.equal(r.status, 200);
+const upd = db.writes.findLast((w) => w.update === 'recD4e5f6').fields;
+assert.deepEqual(upd, { 店名: '岚山竹林小径', 区域: '岚山', 推荐理由: null, 推荐指数: null, 位置: '135.671300,35.017000', 封面图: null });
+const rec = db.records.find((x) => x.record_id === 'recD4e5f6').fields;
+assert.equal(rec['来源平台'], 'B站', '没提交的字段保持不变');
+assert.equal(rec['推荐理由'], undefined);
+r = await call('/api/records/recD4e5f6', { method: 'PUT', body: { name: '  ' } });
+assert.equal(r.status, 400, '编辑时店名不能清空');
+r = await call('/api/records/recD4e5f6', { method: 'PUT', body: { location: null } });
+assert.equal(db.writes.findLast((w) => w.update === 'recD4e5f6').fields['位置'], null);
+r = await call('/api/records/recD4e5f6', { method: 'PUT', body: {} });
+assert.equal(r.status, 400);
+r = await call('/api/records/recD4e5f6', { method: 'PUT', body: { link: 'ftp://x' } });
+assert.equal(r.status, 400);
+
 // 图片代理与地点搜索
 r = await call('/api/image/boxcnFAKEtoken123');
 assert.equal(r.status, 200);

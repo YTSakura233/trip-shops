@@ -284,49 +284,84 @@ function checkRecordId(id) {
 
 // ---------- 写入 ----------
 
-async function createRecord(request, env) {
-  const body = await request.json().catch(() => ({}));
-  const map = await getFields(env);
+// 把网页表单整理成飞书字段。
+// mode = 'create'：空值直接跳过；mode = 'update'：只处理表单里带了的字段，空值会清空飞书里的内容。
+function buildFields(body, map, mode) {
   const fields = {};
+  const isUpdate = mode === 'update';
+  const has = (k) => !isUpdate || Object.prototype.hasOwnProperty.call(body, k);
   const put = (key, value) => {
-    if (value === undefined || value === null || value === '' || !map[key]) return;
+    if (!map[key]) return;
+    if (value === undefined || value === null || value === '') {
+      if (isUpdate) fields[map[key].field_name] = null;
+      return;
+    }
     fields[map[key].field_name] = value;
   };
 
   const name = str(body.name, 80);
-  if (!name) throw new HttpError(400, '店名必须填');
-  put('name', name);
+  if (has('name')) {
+    if (!name) throw new HttpError(400, '店名必须填');
+    put('name', name);
+  }
   for (const [key, max] of [['type', 30], ['area', 40], ['source', 30], ['reason', 1000], ['budget', 40], ['hours', 120], ['reserve', 10], ['day', 30], ['note', 1000]]) {
-    put(key, str(body[key], max));
+    if (has(key)) put(key, str(body[key], max));
   }
-  const proposer = str(body.proposer, 30).replace(/[、,，]/g, '');
-  put('proposer', proposer);
-  if (proposer) put('voters', proposer); // 提议的人默认算一票“想去”
+  if (has('proposer')) put('proposer', str(body.proposer, 30).replace(/[、,，]/g, ''));
 
-  const link = str(body.link, 2000);
-  if (link) {
-    if (!/^https?:\/\//i.test(link)) throw new HttpError(400, '链接要以 http:// 或 https:// 开头');
-    put('link', map.link?.type === 15 ? { text: str(body.linkText, 100) || link, link } : link);
+  if (has('link')) {
+    const link = str(body.link, 2000);
+    if (link && !/^https?:\/\//i.test(link)) throw new HttpError(400, '链接要以 http:// 或 https:// 开头');
+    put('link', link ? (map.link?.type === 15 ? { text: str(body.linkText, 100) || link, link } : link) : '');
   }
 
-  const rating = Math.round(Number(body.rating));
-  if (rating >= 1 && rating <= 5) put('rating', rating);
-
-  const lng = Number(body.location?.lng);
-  const lat = Number(body.location?.lat);
-  if (Number.isFinite(lng) && Number.isFinite(lat) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-    put('location', `${lng.toFixed(6)},${lat.toFixed(6)}`); // 飞书地理位置字段：“经度,纬度”
+  if (has('rating')) {
+    const rating = Math.round(Number(body.rating));
+    put('rating', rating >= 1 && rating <= 5 ? rating : '');
   }
 
+  // 位置：传了坐标就更新；编辑时传 null 表示清除；不传则不动
+  if (has('location')) {
+    const lng = Number(body.location?.lng);
+    const lat = Number(body.location?.lat);
+    if (Number.isFinite(lng) && Number.isFinite(lat) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      put('location', `${lng.toFixed(6)},${lat.toFixed(6)}`); // 飞书地理位置字段：“经度,纬度”
+    } else if (isUpdate && body.location === null) {
+      put('location', '');
+    }
+  }
+
+  // 封面：传了新图片就替换；编辑时 removeCover 表示删掉；都没有则不动
   const cover = str(body.coverToken, 100);
   if (cover) {
     if (!/^[A-Za-z0-9_-]{8,100}$/.test(cover)) throw new HttpError(400, '图片标识不对');
     put('cover', [{ file_token: cover }]);
+  } else if (isUpdate && body.removeCover === true) {
+    put('cover', '');
   }
+  return fields;
+}
 
+async function createRecord(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const map = await getFields(env);
+  const fields = buildFields(body, map, 'create');
+  const proposer = str(body.proposer, 30).replace(/[、,，]/g, '');
+  if (proposer && map.voters) fields[map.voters.field_name] = proposer; // 提议的人默认算一票“想去”
   const d = await feishu(env, `${tablePath(env)}/records`, { method: 'POST', body: { fields } });
   forgetRecords();
   return json({ ok: true, id: d.record?.record_id });
+}
+
+async function updateRecord(request, env, id) {
+  checkRecordId(id);
+  const body = await request.json().catch(() => ({}));
+  const map = await getFields(env);
+  const fields = buildFields(body, map, 'update');
+  if (!Object.keys(fields).length) throw new HttpError(400, '没有要修改的内容');
+  await feishu(env, `${tablePath(env)}/records/${id}`, { method: 'PUT', body: { fields } });
+  forgetRecords();
+  return json({ ok: true, id });
 }
 
 async function toggleVote(request, env, id) {
@@ -453,6 +488,7 @@ async function handleApi(request, env, url) {
   if (pathname === '/api/geocode' && method === 'GET') return geocode(url);
 
   let m;
+  if ((m = pathname.match(/^\/api\/records\/([^/]+)$/)) && method === 'PUT') return updateRecord(request, env, m[1]);
   if ((m = pathname.match(/^\/api\/records\/([^/]+)\/vote$/)) && method === 'POST') return toggleVote(request, env, m[1]);
   if ((m = pathname.match(/^\/api\/records\/([^/]+)\/day$/)) && method === 'POST') return setDay(request, env, m[1]);
   if ((m = pathname.match(/^\/api\/image\/([^/]+)$/)) && method === 'GET') return proxyImage(env, m[1]);
