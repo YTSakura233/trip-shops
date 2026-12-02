@@ -33,35 +33,26 @@ test/           本地测试（模拟飞书）
 
 ## 第 2 步：部署到 Cloudflare
 
-有两种方式，任选一种。
+### 首次部署（网页后台）
 
-### 方式 A：用命令行（推荐，以后改起来方便）
+1. Cloudflare 后台 →「Workers 和 Pages」→「创建」→ Worker →「从 Hello World 开始」，名字填 `trip-shops`（要和 `wrangler.jsonc` 里的 `name` 一致），然后部署。
+2. 打开「设置」→「变量和机密」，添加：
+   - 文本：`FEISHU_APP_ID`、`FEISHU_APP_TOKEN`、`FEISHU_TABLE_ID`
+   - 机密：`FEISHU_APP_SECRET`、`SITE_PASSWORD`、`SESSION_SECRET`
+3. 打开「设置」→「域和路由」→「添加」→「自定义域」，填你的域名。DNS 记录和证书会自动配好。
 
-需要先装好 Node.js 18 或更高版本。
+### 自动部署（推荐）：推送到 GitHub 就自动上线
 
-```bash
-npm install
-npx wrangler login                        # 浏览器里授权 Cloudflare 账号
+1. 打开这个 Worker →「设置」→「构建」→「连接」，选 GitHub，授权 Cloudflare 访问这个仓库。
+2. 仓库选这个，分支选 `main`。构建命令留空，部署命令用默认的 `npx wrangler deploy`，根目录 `/`。
+3. 保存。以后每次 `git push` 到 `main`，Cloudflare 都会自动部署，部署记录在「部署」页能看到。
 
-cp wrangler.example.jsonc wrangler.jsonc  # 填 App ID、表格 ID、你的域名（这个文件不会被提交）
-# 然后设置三个密钥：
-npx wrangler secret put FEISHU_APP_SECRET   # 粘贴飞书 App Secret
-npx wrangler secret put SITE_PASSWORD       # 你们约定的口令
-npx wrangler secret put SESSION_SECRET      # 随便一长串乱码（32 位以上）
+`wrangler.jsonc` 里写了 `"keep_vars": true`，自动部署不会清掉后台设好的变量；机密本来就不会被覆盖。域名在后台绑定，配置文件里不写域名。
 
-npx wrangler deploy
-```
+### 不想连 GitHub 的话
 
-`wrangler.jsonc` 的 `routes` 里填上你的自定义域名，部署时 Cloudflare 会自动建好 DNS 记录和 HTTPS 证书，不需要手动解析。
-
-### 方式 B：不装任何东西，在 Cloudflare 网页后台操作
-
-1. Cloudflare 后台 →「Workers 和 Pages」→「创建」→「从 Hello World 开始」，名字填 `trip-shops`，然后部署。
-2. 点「编辑代码」，把 `dist/worker.js` 的全部内容粘贴进去，替换掉原来的代码，再点「部署」。
-3. 打开「设置」→「变量和机密」，添加：
-   - 文本类型：`FEISHU_APP_ID`、`FEISHU_APP_TOKEN`、`FEISHU_TABLE_ID`
-   - 机密（Secret）类型：`FEISHU_APP_SECRET`、`SITE_PASSWORD`、`SESSION_SECRET`
-4. 打开「设置」→「域和路由」→「添加」→「自定义域」，填你的域名。
+- 用命令行：`npm install` → `npx wrangler login` → `npx wrangler deploy`
+- 或者手动：把 `dist/worker.js`（单文件版，页面已内嵌）粘贴到 Worker 的「编辑代码」里再部署。改了 `public/` 或 `src/` 之后，先跑 `node scripts/bundle.mjs` 重新生成这个文件。
 
 ## 表格 ID 去哪找
 
@@ -72,9 +63,9 @@ npx wrangler deploy
 
 | 内容 | 放在哪 | 能否公开 |
 |---|---|---|
-| 飞书 App Secret、网站口令、SESSION_SECRET | Cloudflare 机密 / 本地 `.dev.vars` | ❌ 绝不能公开 |
-| 表格 app_token、table_id、你的域名 | 本地 `wrangler.jsonc` / Cloudflare 变量 | ⚠️ 不是密码，但别公开 |
-| 代码、页面、`wrangler.example.jsonc`、测试数据 | 仓库 | ✅ 可以公开 |
+| 飞书 App Secret、网站口令、SESSION_SECRET | Cloudflare「机密」/ 本地 `.dev.vars` | ❌ 绝不能公开 |
+| 表格 app_token、table_id、App ID、你的域名 | Cloudflare「变量」和「域和路由」/ 本地 `.dev.vars` | ⚠️ 不是密码，但不放进仓库 |
+| 代码、页面、`wrangler.jsonc`、测试数据 | 仓库 | ✅ 可以公开 |
 
 ## 本地预览（可选）
 

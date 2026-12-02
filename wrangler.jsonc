@@ -1,0 +1,20 @@
+// 部署配置：这个文件会提交到仓库，所以这里不放任何私密信息。
+// 表格 ID、App ID 写在 Cloudflare 后台的「变量」里，App Secret、口令写在「机密」里，
+// 域名在 Cloudflare 后台「域和路由」里绑定。
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "trip-shops",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+
+  // 静态页面（public/ 目录）由 Cloudflare 直接提供，/api/* 交给 Worker
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  // 部署时保留后台设置的变量（不然每次自动部署都会把它们清空）
+  "keep_vars": true,
+
+  "observability": { "enabled": true }
+}

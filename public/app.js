@@ -24,16 +24,24 @@ const state = {
   coverFile: null,
 };
 
-const TYPE_EMOJI = { 吃: '🍜', 喝: '🍵', 逛: '🛍️', 玩: '🎡', 景点: '⛩️', 住: '🏨' };
-const TYPE_COLOR = { 吃: '#e8664a', 喝: '#8a6bd1', 逛: '#e2a03f', 玩: '#3e9bd6', 景点: '#3f9a6d', 住: '#6c7a89' };
+// 按关键词匹配类型（兼容“吃：正餐（早中晚餐）”这种长名字），越具体的放越前面
+const TYPE_RULES = [
+  ['烘焙', '🥐', '#d9893b'], ['零食', '🥐', '#d9893b'], ['小吃', '🥐', '#d9893b'],
+  ['咖啡', '☕', '#8a6bd1'], ['正餐', '🍜', '#e8664a'], ['吃', '🍜', '#e8664a'],
+  ['喝', '🍵', '#8a6bd1'], ['逛', '🛍️', '#e2a03f'], ['玩', '🎡', '#3e9bd6'],
+  ['景', '⛩️', '#3f9a6d'], ['住', '🏨', '#6c7a89'],
+];
+const typeRule = (t) => TYPE_RULES.find(([k]) => String(t || '').includes(k));
+// 标签上显示短名字：去掉较长的括号说明（“（烘焙、零食、小吃等）”），保留短的（“（已订）”）
+const shortLabel = (t) => String(t || '').replace(/[（(][^（）()]{4,}[）)]/g, '').trim() || t;
 const PALETTE = ['#f6d6cc', '#f3e3c4', '#d7e8d9', '#d5e3f0', '#e6dcf2', '#f1d9e4'];
 const UNPLANNED = '未安排';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const emojiOf = (t) => TYPE_EMOJI[t] || '📍';
-const colorOf = (t) => TYPE_COLOR[t] || '#d6452b';
+const emojiOf = (t) => typeRule(t)?.[1] || '📌';
+const colorOf = (t) => typeRule(t)?.[2] || '#d6452b';
 const hashColor = (s) => PALETTE[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
 
 function toast(msg, ms = 2400) {
@@ -126,7 +134,7 @@ function filtered() {
 function renderFilters() {
   const types = optionsOf('type');
   $('#type-chips').innerHTML = ['', ...types]
-    .map((t) => `<button class="chip ${state.type === t ? 'on' : ''}" data-type="${esc(t)}">${t ? `${emojiOf(t)} ${esc(t)}` : '全部'}</button>`)
+    .map((t) => `<button class="chip ${state.type === t ? 'on' : ''}" data-type="${esc(t)}" title="${esc(t)}">${t ? `${emojiOf(t)} ${esc(shortLabel(t))}` : '全部'}</button>`)
     .join('');
   const areas = optionsOf('area');
   $('#area-filter').innerHTML = `<option value="">全部区域</option>${areas.map((a) => `<option ${state.area === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}`;
@@ -165,9 +173,13 @@ function renderCards() {
     : '<div class="empty-emoji">🍙</div><p>还没有店铺，点右上角「＋ 加一家店」开始吧</p>';
   $('#cards').innerHTML = list
     .map((r) => {
-      const tags = [r.type && `${emojiOf(r.type)} ${r.type}`, r.area && `📍 ${r.area}`, r.source]
+      const tags = [
+        r.type && [`${emojiOf(r.type)} ${shortLabel(r.type)}`, r.type, 'type'],
+        r.area && [`📍 ${r.area}`, r.area, 'area'],
+        r.source && [r.source, r.source, 'src'],
+      ]
         .filter(Boolean)
-        .map((t) => `<span class="tag">${esc(t)}</span>`)
+        .map(([label, full, cls]) => `<span class="tag tag-${cls}" title="${esc(full)}">${esc(label)}</span>`)
         .join('');
       const by = [r.proposer && `${r.proposer} 提议`, r.budget && `人均 ${r.budget}`].filter(Boolean).join(' · ');
       return `<article class="card" data-open="${r.id}">
@@ -176,7 +188,7 @@ function renderCards() {
           <div class="card-title"><h3>${esc(r.name)}</h3>${r.rating ? `<span class="fire">${fire(r.rating)}</span>` : ''}</div>
           ${tags ? `<div class="tags">${tags}</div>` : ''}
           ${r.reason ? `<p class="reason">${esc(r.reason)}</p>` : ''}
-          <div class="card-foot"><span class="by">${esc(by)}</span>${voteBtn(r)}</div>
+          <div class="card-foot"><span class="by" title="${esc(by)}">${esc(by)}</span>${voteBtn(r)}</div>
         </div>
       </article>`;
     })
